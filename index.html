@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Margin Map · Прибыль на единицу</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;padding:5vh 4vw;max-width:1220px;background:#f4f6f7;color:#152e36;font:16px/1.5 system-ui,sans-serif}
+header,section,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+b{letter-spacing:.13em;color:#006554}h1{font-size:clamp(28px,4vw,48px);line-height:1.12;letter-spacing:-.04em;margin:36px 0 10px}
+p,small{color:#45606b}section{margin:24px 0;background:#143642;color:white;padding:22px;border-radius:16px}
+label{flex:1;min-width:105px;font-size:14px}input,button{font:inherit;border:1px solid #afc4ca;border-radius:8px;padding:10px;width:100%;color:#143642;background:white}
+label input{display:block;margin-top:8px;font-size:17px}button{width:auto;cursor:pointer;font-weight:600}#add{background:#006554;color:white;border:0}
+div{overflow:auto}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;background:white}
+th,td{text-align:right;border:1px solid #c6d5da;padding:10px;white-space:nowrap}th{font-size:13px;background:#e6edef}th:first-child{text-align:left}
+td input{min-width:93px;text-align:right}td:first-child input{text-align:left;min-width:145px}td button{padding:5px 11px}input:invalid{outline:2px solid #d34439}
+.good{background:#b6ebd9}.low{background:#fff1c7}.loss{background:#ffd9d2}footer,details{margin-top:20px}summary{cursor:pointer;font-weight:600}
+@media(max-width:620px){section{padding:15px}label{min-width:40%}th,td{padding:6px}td:first-child,th:first-child{position:sticky;left:0;background:#edf3f4}td:first-child input{min-width:110px;width:110px}}
+</style>
+<header><b>MARGIN MAP</b><small>Офлайн · Без регистрации</small></header>
+<h1>Прибыль на единицу</h1>
+<p>Сравните товары при одинаковых ставках. Введите цену продавца после своих скидок, до скидки площадки. Все примеры вымышлены.</p>
+<section id="rates">
+<label>Комиссия, %<input type="number" min="0" max="100" step="any" required value="20"></label>
+<label>Реклама, %<input type="number" min="0" max="100" step="any" required value="8"></label>
+<label>Налог, %<input type="number" min="0" max="100" step="any" required value="6"></label>
+<label>Цель по марже, %<input type="number" min="0" max="100" step="any" required value="15"></label>
+</section>
+<div><table>
+<thead><tr><th>Товар</th><th>Цена, ₽</th><th>Закупка, ₽</th><th>Прочее, ₽</th><th>Прибыль, ₽</th><th>Маржа</th><th>ROI</th><th>Цена в ноль, ₽</th><th>Убрать</th></tr></thead>
+<tbody id="items"></tbody></table></div>
+<footer><button id="add">+ Добавить товар</button><small>Зелёный: цель достигнута · Жёлтый: ниже цели · Красный: убыток</small></footer>
+<details open><summary>Как считать расходы</summary>
+<p>В «Прочее» включите логистику, упаковку, хранение, резерв на возвраты и другие затраты в расчёте на одну продажу. Не дублируйте расходы, уже заданные в процентах.</p>
+<p>Прибыль = цена × (1 − сумма ставок / 100) − закупка − прочее. Маржа считается от цены, ROI от закупки. Цена в ноль округляется вверх до копейки. Прочерк означает, что показатель не определён или данные некорректны.</p>
+<p>Это оценка, а не отчёт площадки. Все ставки начисляются на цену продавца. При закрытии страницы изменения не сохраняются.</p></details>
+<script>
+function calculate(price, cost, extra, fee, ads, tax) {
+  const net = (100 - fee - ads - tax) / 100;
+  const profit = Math.round((price * net - cost - extra) * 100) / 100;
+  return [profit, 100 * profit / price, cost ? 100 * profit / cost : null,
+    net > 0 ? Math.ceil((cost + extra) * 100 / net - 1e-8) / 100 : null];
+}
+
+const list = document.querySelector('#items');
+const rates = [...document.querySelectorAll('#rates input')];
+const format = new Intl.NumberFormat('ru-RU', {maximumFractionDigits: 2});
+function refresh() {
+  const [fee, ads, tax, goal] = rates.map(i => i.valueAsNumber);
+  for (const tr of list.rows) {
+    const inputs = [...tr.querySelectorAll('input[type=number]')];
+    const valid = [...rates, ...inputs].every(i => i.validity.valid);
+    const values = valid ? calculate(...inputs.map(i => i.valueAsNumber), fee, ads, tax) : [null,null,null,null];
+    values.forEach((value, i) => {
+      tr.cells[i + 4].textContent = Number.isFinite(value)
+        ? format.format(value) + (i === 1 || i === 2 ? '%' : '') : '—';
+    });
+    tr.cells[4].className = !valid ? '' : values[0] < 0 ? 'loss' : values[1] >= goal ? 'good' : 'low';
+  }
+}
+
+function addRow(name, price, cost, extra) {
+  const tr = list.insertRow();
+  [name, price, cost, extra].forEach((value, i) => {
+    const input = document.createElement('input');
+    input.setAttribute('aria-label', document.querySelectorAll('th')[i].textContent);
+    if (i) Object.assign(input, {type:'number', min:i === 1 ? '0.01' : '0', max:'1000000000', step:'0.01', required:true});
+    input.value = value;
+    tr.insertCell().append(input);
+  });
+  for (let i = 0; i < 4; i++) tr.insertCell();
+  const remove = document.createElement('button');
+  remove.textContent = '×';
+  remove.setAttribute('aria-label','Удалить строку');
+  remove.onclick = () => tr.remove();
+  tr.insertCell().append(remove);
+  refresh();
+  return tr;
+}
+
+addRow('Лампа', 2500, 800, 200);
+addRow('Подставка', 1600, 770, 160);
+addRow('Корзина', 1000, 570, 190);
+document.addEventListener('input',refresh);
+document.querySelector('#add').onclick = () => addRow('', '', '', 0).querySelector('input').focus();
+</script>
+</html>
